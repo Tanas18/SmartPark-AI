@@ -1,0 +1,41 @@
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Large datasets
+dataset/
+
+# Model weights
+*.pt
+*.keras
+*.h5
+*.onnx
+
+# Intermediate YOLO checkpoints
+results/yolo/**/weights/
+
+# Notebook checkpoints
+.ipynb_checkpoints/
+
+# Temporary files
+*.tmp
+*.log
+
+# Environment variables and secrets
+.env
+.streamlit/secrets.toml
