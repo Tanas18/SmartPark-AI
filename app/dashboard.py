@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT))
 
 st.set_page_config(
     page_title="SmartPark | Parking Management",
@@ -122,7 +122,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-from automatic_inference import (
+from src.automatic_inference import (
     analyze_automatic
 )
 
@@ -254,7 +254,7 @@ if page == "Parking Analysis":
             st.error("Invalid image file.")
             st.stop()
 
-        image_id = "v3:" + hashlib.sha256(
+        image_id = "v3-multiscale:" + hashlib.sha256(
             file_bytes
         ).hexdigest()
 

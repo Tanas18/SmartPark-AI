@@ -4,6 +4,11 @@ import tensorflow as tf
 import matplotlib.pyplot as plt
 
 from ultralytics import YOLO
+
+if __package__:
+    from .space_detection import detect_spaces
+else:
+    from space_detection import detect_spaces
 from pathlib import Path
 from time import perf_counter
 
@@ -19,11 +24,6 @@ CNN_PATH = ROOT / "models/smartpark_cnn_v3.keras"
 
 IMG_SIZE = 64
 
-DETECTION_THRESHOLD = 0.25
-TRAINING_SIZE = 640
-DETAIL_SIZE = 960
-STRONG_SCENE_MEDIAN = 0.80
-STRONG_SCENE_FLOOR = 0.55
 CLASSIFICATION_THRESHOLD = 0.5
 
 
@@ -154,7 +154,7 @@ def analyze_automatic(
     image,
     yolo_model,
     cnn_model,
-    detection_threshold=DETECTION_THRESHOLD
+    detection_threshold=None
 ):
 
     start_time = perf_counter()
@@ -168,89 +168,49 @@ def analyze_automatic(
     # STEP 1: AUTOMATIC YOLO DETECTION
     # --------------------------------------
 
-    def detect(size):
-        return yolo_model.predict(
-            source=image, imgsz=size, conf=detection_threshold,
-            iou=0.30, max_det=1000, device="cpu", verbose=False
-        )[0]
-
-    # Upscaling well-resolved lots can introduce spurious peripheral spaces.
-    # Only trim the low-confidence tail when the scene has strong evidence.
-    result = detect(TRAINING_SIZE)
-    boxes = result.obb
-    confidence_floor = detection_threshold
-    if (boxes is not None and len(boxes) >= 5
-            and np.median(boxes.conf.cpu().numpy()) >= STRONG_SCENE_MEDIAN):
-        confidence_floor = max(detection_threshold, STRONG_SCENE_FLOOR)
-    else:
-        # Retain the original high-resolution pass for hard or distant views.
-        result = detect(DETAIL_SIZE)
-
+    polygons, confidences = detect_spaces(yolo_model, image, detection_threshold)
     crops = []
     detected_spaces = []
 
-    # --------------------------------------
     # STEP 2: EXTRACT PARKING SPACES
-    # --------------------------------------
+    for points, confidence in zip(polygons, confidences):
+        if not np.isfinite(points).all():
+            continue
 
-    if result.obb is not None:
+        if cv2.contourArea(
+            points.astype(np.float32)
+        ) <= 1:
+            continue
 
-        polygons = (
-            result.obb.xyxyxyxy
-            .cpu()
-            .numpy()
+        crop = extract_detected_space(
+            image,
+            points
         )
 
-        confidences = (
-            result.obb.conf
-            .cpu()
-            .numpy()
+        # Convert BGR to RGB
+        rgb = cv2.cvtColor(
+            crop,
+            cv2.COLOR_BGR2RGB
         )
 
-        for points, confidence in zip(
-            polygons,
-            confidences
-        ):
-            if confidence < confidence_floor:
-                continue
+        # Resize
+        processed = tf.image.resize(
+            rgb,
+            [IMG_SIZE, IMG_SIZE]
+        )
 
-            if not np.isfinite(points).all():
-                continue
+        # Normalize
+        processed = tf.cast(
+            processed,
+            tf.float32
+        ) / 255.0
 
-            if cv2.contourArea(
-                points.astype(np.float32)
-            ) <= 1:
-                continue
+        crops.append(processed)
 
-            crop = extract_detected_space(
-                image,
-                points
-            )
-
-            # Convert BGR to RGB
-            rgb = cv2.cvtColor(
-                crop,
-                cv2.COLOR_BGR2RGB
-            )
-
-            # Resize
-            processed = tf.image.resize(
-                rgb,
-                [IMG_SIZE, IMG_SIZE]
-            )
-
-            # Normalize
-            processed = tf.cast(
-                processed,
-                tf.float32
-            ) / 255.0
-
-            crops.append(processed)
-
-            detected_spaces.append({
-                "points": points,
-                "confidence": float(confidence)
-            })
+        detected_spaces.append({
+            "points": points,
+            "confidence": float(confidence)
+        })
 
     # --------------------------------------
     # HANDLE NO DETECTIONS
