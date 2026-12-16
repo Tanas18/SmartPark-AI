@@ -20,6 +20,10 @@ CNN_PATH = ROOT / "models/smartpark_cnn_v3.keras"
 IMG_SIZE = 64
 
 DETECTION_THRESHOLD = 0.25
+TRAINING_SIZE = 640
+DETAIL_SIZE = 960
+STRONG_SCENE_MEDIAN = 0.80
+STRONG_SCENE_FLOOR = 0.55
 CLASSIFICATION_THRESHOLD = 0.5
 
 
@@ -164,23 +168,23 @@ def analyze_automatic(
     # STEP 1: AUTOMATIC YOLO DETECTION
     # --------------------------------------
 
-    result = yolo_model.predict(
+    def detect(size):
+        return yolo_model.predict(
+            source=image, imgsz=size, conf=detection_threshold,
+            iou=0.30, max_det=1000, device="cpu", verbose=False
+        )[0]
 
-        source=image,
-
-        imgsz=960,
-
-        conf=detection_threshold,
-
-        iou=0.30,
-
-        max_det=1000,
-
-        device="cpu",
-
-        verbose=False
-
-    )[0]
+    # Upscaling well-resolved lots can introduce spurious peripheral spaces.
+    # Only trim the low-confidence tail when the scene has strong evidence.
+    result = detect(TRAINING_SIZE)
+    boxes = result.obb
+    confidence_floor = detection_threshold
+    if (boxes is not None and len(boxes) >= 5
+            and np.median(boxes.conf.cpu().numpy()) >= STRONG_SCENE_MEDIAN):
+        confidence_floor = max(detection_threshold, STRONG_SCENE_FLOOR)
+    else:
+        # Retain the original high-resolution pass for hard or distant views.
+        result = detect(DETAIL_SIZE)
 
     crops = []
     detected_spaces = []
@@ -207,6 +211,8 @@ def analyze_automatic(
             polygons,
             confidences
         ):
+            if confidence < confidence_floor:
+                continue
 
             if not np.isfinite(points).all():
                 continue
