@@ -31,7 +31,9 @@ class SpaceDetectionTests(unittest.TestCase):
         result.obb.xyxyxyxy.cpu().numpy.return_value = p
         result.obb.conf.cpu().numpy.return_value = s
         model.predict.return_value = [result]
-        actual, scores = detect_spaces(model, np.zeros((100, 100, 3)))
+        specialist = Mock()
+        actual, scores = detect_spaces(model, np.zeros((100, 100, 3)), specialist=specialist)
+        specialist.predict.assert_not_called()
         np.testing.assert_array_equal(actual, p[:5])
         np.testing.assert_array_equal(scores, s[:5])
         model.predict.assert_called_once()
@@ -40,3 +42,10 @@ class SpaceDetectionTests(unittest.TestCase):
     def test_weak_isolated_box_needs_support(self):
         p, _ = combine_views(boxes([], []), boxes([0], [.15]), 10000)
         self.assertEqual(len(p), 0)
+
+    def test_specialist_does_not_count_duplicate_views(self):
+        from src.specialist import refine
+        base = boxes(range(0, 100, 10), [.65] * 10)
+        p, scores = refine((base, base, base), base, 40000)
+        self.assertEqual(len(p), 10)
+        self.assertEqual(len(scores), 10)

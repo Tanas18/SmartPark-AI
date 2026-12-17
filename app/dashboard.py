@@ -138,17 +138,18 @@ def initialize_models():
     import tensorflow as tf
 
     detector_path = ROOT / "models" / "smartpark_yolo_v3.pt"
+    specialist_path = ROOT / "models" / "acpds_specialist.pt"
     classifier_path = ROOT / "models" / "smartpark_cnn_v3.keras"
-    for path in (detector_path, classifier_path):
+    for path in (detector_path, classifier_path, specialist_path):
         if not path.is_file():
             raise FileNotFoundError(path)
-    return YOLO(str(detector_path)), tf.keras.models.load_model(
+    return YOLO(str(detector_path)), YOLO(str(specialist_path)), tf.keras.models.load_model(
         str(classifier_path), compile=False
     )
 
 
 try:
-    yolo_model, cnn_model = initialize_models()
+    yolo_model, specialist, cnn_model = initialize_models()
 except Exception as error:
     st.error(f"Unable to load V3 models: {error}")
     st.stop()
@@ -177,7 +178,7 @@ page = st.sidebar.radio(
 st.sidebar.divider()
 
 st.sidebar.write("**Models**")
-st.sidebar.write("YOLO11n-OBB V3")
+st.sidebar.write("YOLO11n-OBB V3 + ACPDS specialist")
 st.sidebar.write("Custom CNN V3")
 
 st.sidebar.divider()
@@ -254,7 +255,7 @@ if page == "Parking Analysis":
             st.error("Invalid image file.")
             st.stop()
 
-        image_id = "v3-multiscale:" + hashlib.sha256(
+        image_id = "v3-specialist:" + hashlib.sha256(
             file_bytes
         ).hexdigest()
 
@@ -278,7 +279,7 @@ if page == "Parking Analysis":
                         analyze_automatic(
                             image,
                             yolo_model,
-                            cnn_model
+                            cnn_model, specialist=specialist
                         )
                     )
 
@@ -484,8 +485,8 @@ elif page == "Overview":
     col1, col2 = st.columns(2)
     col1.metric("ACPDS CNN accuracy", "94.43%")
     col2.metric("ACPDS YOLO mAP50", "55.22%")
-    st.caption("Separate model test results, not end-to-end application accuracy.")
-    st.info("Upload a photograph on the Parking Analysis page to run the V3 models.")
+    st.caption("Original V3 benchmarks. The live detector also uses an ACPDS specialist for difficult views.")
+    st.info("Upload a photograph on the Parking Analysis page to run the detection and classification models.")
 
 
 # ==========================================
@@ -495,6 +496,7 @@ elif page == "Overview":
 elif page == "Model Evaluation":
     st.title("Model Evaluation")
     dataset = st.selectbox("Test dataset", ["PKLot", "ACPDS"])
+    st.caption("The tables below compare the original V2 and V3 models. They exclude the additional ACPDS specialist.")
     st.header("Custom CNN")
     cnn_path = ROOT / "results" / "cnn_v3_test_metrics.json"
     yolo_path = ROOT / "results" / "yolo_v3_test_metrics.json"

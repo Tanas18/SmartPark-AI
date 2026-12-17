@@ -43,7 +43,7 @@ def combine_views(base, detail, image_area):
     return points[selected], scores[selected]
 
 
-def detect_spaces(model, image, threshold=None):
+def detect_spaces(model, image, threshold=None, specialist=None):
     def predict(size, cutoff):
         return _boxes(model.predict(
             source=image, imgsz=size, conf=cutoff, iou=.30,
@@ -58,4 +58,18 @@ def detect_spaces(model, image, threshold=None):
         return points[keep], scores[keep]
     if threshold is not None:
         return predict(960, threshold)
-    return combine_views(base, predict(960, .10), image.shape[0] * image.shape[1])
+    area = image.shape[0] * image.shape[1]
+    detail = predict(960, .055 if specialist is not None else .10)
+    mask = detail[1] >= .10
+    baseline = combine_views(base, (detail[0][mask], detail[1][mask]), area)
+    if specialist is None or len(baseline[0]) < 5:
+        return baseline
+    if __package__:
+        from .specialist import refine
+    else:
+        from specialist import refine
+    extra = _boxes(specialist.predict(
+        source=image, imgsz=640, conf=.055, iou=.30,
+        max_det=1000, device="cpu", verbose=False
+    )[0])
+    return refine((base, detail, extra), baseline, area)

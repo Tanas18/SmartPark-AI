@@ -154,7 +154,8 @@ def analyze_automatic(
     image,
     yolo_model,
     cnn_model,
-    detection_threshold=None
+    detection_threshold=None,
+    specialist=None
 ):
 
     start_time = perf_counter()
@@ -168,7 +169,7 @@ def analyze_automatic(
     # STEP 1: AUTOMATIC YOLO DETECTION
     # --------------------------------------
 
-    polygons, confidences = detect_spaces(yolo_model, image, detection_threshold)
+    polygons, confidences = detect_spaces(yolo_model, image, detection_threshold, specialist)
     crops = []
     detected_spaces = []
 
