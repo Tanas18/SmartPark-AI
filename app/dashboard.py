@@ -122,9 +122,18 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-from src.automatic_inference import (
-    analyze_automatic
-)
+from importlib import reload
+from inspect import signature
+from src import space_detection, automatic_inference
+
+# Community Cloud can refresh the dashboard while retaining older imports.
+# Refresh dependencies in order only when upgrading from the V3-only API.
+if "specialist" not in signature(space_detection.detect_spaces).parameters:
+    reload(space_detection)
+if ("specialist" not in signature(automatic_inference.analyze_automatic).parameters
+        or automatic_inference.detect_spaces is not space_detection.detect_spaces):
+    reload(automatic_inference)
+analyze_automatic = automatic_inference.analyze_automatic
 
 
 # ==========================================
